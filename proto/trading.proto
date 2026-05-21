@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package trading;
+
+option go_package = "./pb";
+
+service TradeEngine {
+  rpc StreamTicks (stream MarketTick) returns (TickResponse);
+}
+
+message MarketTick {
+  string ticker = 1;
+  double price = 2;
+}
+
+message TickResponse {
+  bool success = 1;
+  uint64 ticks_processed = 2;
+}
