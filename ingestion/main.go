@@ -6,42 +6,53 @@ import (
   "log"
   "time"
 
-  amqp "github.com/rabbitmq/amqp091-go"
+  //amqp "github.com/rabbitmq/amqp091-go"
+
+  "hft/ingestion/pb"
+
+  "google.golang.org/grpc"
+  "google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
-  conn, err := amqp.Dial("amqp://guest:guest@localhost:5672/")
+  conn, err := grpc.Dial("localhost:50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
   if err != nil {
-    log.Fatalf("Failed to connect to RabbitMQ: %v", err)
+    log.Fatalf("Failed to connect: %v", err)
   }
   defer conn.Close()
 
-  ch, err := conn.Channel()
-  if err != nil {
-    log.Fatalf("Failed to open a channel: %v", err)
-  }
-  defer ch.Close()
+  client := pb.NewTradeEngineClient(conn)
 
-  q, err := ch.QueueDeclare("market_ticks", true, false, false, false, nil)
+  ctx := context.Background()
+  stream, err := client.StreamTicks(ctx)
   if err != nil {
-    log.Fatalf("Failed to declare a queue: %v", err)
+    log.Fatalf("Failed to open stream: %v", err)
   }
 
-  fmt.Println("Ingestor started, sending ticks...")
+  fmt.Println("gRPC connection established.")
 
   price := 150.0
-  for {
-    price += 0.25
-    message := fmt.Sprintf(`{"ticker": "AAPL", "price": %.2f}`, price)
 
-    err = ch.PublishWithContext(context.Background(), "", q.Name, false, false, amqp.Publishing{
-      ContentType: "application/json",
-      Body: []byte(message),
-    })
-    if err != nil {
-      log.Printf("Failed to publish message: %v", err)
+  for i:=0; i < 100; i++ {
+    price += 0.15
+
+    req := &pb.MarketTick{
+      Ticker: "AAPL",
+      Price: price,
     }
 
-    time.Sleep(1 * time.Second)
+    if err := stream.Send(req); err != nil {
+      log.Fatalf("Failed to send a tick over stream: %v", err)
+    }
+
+    time.Sleep(100 * time.Millisecond)
   }
+
+  fmt.Println("Closing stream...")
+  reply, err := stream.CloseAndRecv()
+  if err != nil {
+    log.Fatalf("Error closing stream: %v", err)
+  }
+
+  fmt.Printf("Server Report:\n> Success: %v\n> Total Ticks: %d\n", reply.Success, reply.TicksProcessed)
 }
