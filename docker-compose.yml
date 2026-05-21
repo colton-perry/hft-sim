@@ -4,3 +4,12 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+
+  postgresql:
+    image: postgres:alpine
+    environment:
+      POSTGRES_USER: hft_user
+      POSTGRES_PASSWORD: hft_password
+      POSTGRES_DB: ledger_db
+    ports:
+      - "5432:5432"
